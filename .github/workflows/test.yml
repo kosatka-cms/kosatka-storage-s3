@@ -1,0 +1,30 @@
+# The storage's checks: vet and the unit tests; the integration tests on
+# an S3-compatible storage (SeaweedFS, as scripts/test_integration.sh
+# starts it: its command isn't a service container's).
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      KOSATKA_TEST_S3: http://test:test-secret@127.0.0.1:39000/kosatka-test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      # Known vulnerabilities in the Go version and the dependencies the
+      # code reaches, as the engine's CI.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - run: go test ./...
+      - run: docker compose -f docker-compose.test.yml up -d --wait
+      - run: go test -tags integration -count=1 ./...
+      - name: The storage's log
+        if: failure()
+        run: docker compose -f docker-compose.test.yml logs --no-color s3 | tail -100

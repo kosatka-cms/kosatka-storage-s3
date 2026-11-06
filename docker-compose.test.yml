@@ -1,0 +1,21 @@
+# The S3-compatible storage (SeaweedFS) for the integration tests (go test
+# -tags integration): scripts/test_integration.sh starts it, runs the
+# tests and stops it. The port is offset so it doesn't clash with a local
+# storage.
+services:
+  s3:
+    image: chrislusf/seaweedfs:4.45
+    # Room for many small volumes: a bucket is a collection of its own and
+    # takes 7 volumes, and so does the storage's default collection a
+    # minute after the start - by default (8 volumes) a test bucket made
+    # later than that got none, and every write failed.
+    command: ["server", "-s3", "-dir=/data", "-ip.bind=0.0.0.0", "-volume.max=100", "-master.volumeSizeLimitMB=64"]
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test-secret
+    ports: ["39000:8333"]
+    tmpfs: ["/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/status || wget -q -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 2s
+      retries: 60
